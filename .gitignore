@@ -1,0 +1,12 @@
+﻿# MATLAB autosave / build artefacts
+*.asv
+*.m~
+slprj/
+*.slxc
+*.autosave
+*.mat
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini
