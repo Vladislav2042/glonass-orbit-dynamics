@@ -36,7 +36,10 @@ function dydt = orbit_dynamics(t, y, mu, RE, J2, B, denc_func, UT0)
         
         v_mag = norm(v);
         if v_mag > 0.1 && rho > 0 
-            a_drag = -0.5 * B * rho * v_mag * v;
+            % B [м^2/кг] и rho [кг/м^3] заданы в СИ, а скорость — в км/с.
+            % a[м/с^2] = 0.5*B*rho*(1000*v)^2, значит a[км/с^2] = 0.5*B*rho*v^2*1000.
+            % Без множителя 1000 торможение занижается в 1000 раз и не влияет ни на что.
+            a_drag = -0.5 * B * rho * v_mag * v * 1000;
         end
     end
 

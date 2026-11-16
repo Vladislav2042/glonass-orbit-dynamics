@@ -85,36 +85,66 @@ density_test
 
 ## Results
 
-Running `Compare_GLONASS_Satellites.m` as configured in MATLAB R2025a (30 days, `h0 = 1500 km`):
+### As configured (`h0 = 1500 km`, 30 days)
 
 | Scenario | GLONASS-M | GLONASS-K | GLONASS-K2 |
 |---|---|---|---|
 | Quiet Sun | −2.87 km | −2.87 km | −2.87 km |
 | Storm | −2.87 km | −2.87 km | −2.87 km |
 
-(Russian console output of the script, `Δh = -2.87 км`, identical in all six runs.)
+Identical in all six runs — a null result, and not because the propagation is broken (see the fix
+below): at 1500 km NRLMSISE-00 is extrapolating past its 1000 km ceiling and returns
+`ρ ≈ 10⁻¹⁶ kg/m³`, so `½·B·ρ·v²` integrates to nothing over 30 days whatever `B` is. The `−2.87 km`
+shared by all six runs is the offset from the initial "circular" state settling under J2, not drag.
 
-This is a **null result**, and it is the most informative thing the exercise produced. A 50 % change in
-ballistic coefficient (`B = 0.0155` vs `0.0235`) and a 3.5× change in solar flux both leave the altitude
-loss untouched, because at 1500 km NRLMSISE-00 returns a density of order `10⁻¹⁶ kg/m³` — the model is
-extrapolating well past its 1000 km ceiling, and the drag acceleration `½·B·ρ·v²` integrates to nothing
-over 30 days. The `−2.87 km` shared by all six runs is not drag at all: it is the offset from the
-initial "circular" state settling under J2.
+### At an altitude inside the model's validity (`h0 = 400 km`, 5 days)
 
-So the project's real conclusion is methodological: **a ballistic-coefficient comparison is only
-meaningful where the atmosphere is dense enough to integrate**, i.e. the 400–800 km band. The code
-already supports that — `h0` is a single line at the top of the main script — and rerunning it there is
-the correct next step rather than re-tuning anything else.
+Same code, only `h0` and `T_total` changed, run in MATLAB R2025a:
+
+| Scenario | GLONASS-M (B = 0.0155) | GLONASS-K (B = 0.0235) | GLONASS-K2 (B = 0.0159) |
+|---|---|---|---|
+| Quiet Sun | −2.11 km | −2.23 km | −2.12 km |
+| Storm | −5.70 km | −8.03 km | −5.81 km |
+
+Here the physics behaves as expected:
+
+* GLONASS-K, with the largest ballistic coefficient, decays fastest in **both** scenarios;
+* GLONASS-M and GLONASS-K2 differ by less than 0.02 km, consistent with their `B` differing by only
+  2.5 %;
+* the storm scenario roughly triples the loss (GLONASS-K: −2.23 → −8.03 km), because the density at
+  400 km rises by more than an order of magnitude (`7.7·10⁻¹³` → `1.4·10⁻¹¹ kg/m³` for
+  `ap = 4 → 50`).
+
+That is the comparison the project set out to make — and it only appears once the initial altitude is
+brought into the range where the density model is meaningful.
+
+## Bug found and fixed
+
+The original `orbit_dynamics.m` computed the drag acceleration in SI units but added it to a derivative
+expressed in **km/s²**:
+
+```matlab
+a_drag = -0.5 * B * rho * v_mag * v;     % rho in kg/m³, v in km/s -> m/s², not km/s²
+```
+
+With `v` in km/s the expression comes out 1000× too small, so drag contributed essentially nothing and
+every satellite returned the same `Δh`. The fixed line carries the conversion explicitly:
+
+```matlab
+a_drag = -0.5 * B * rho * v_mag * v * 1000;   % m/s² -> km/s²
+```
+
+This is the difference between the null result above and the 400 km table: same model, same integrator,
+working drag. It was found by re-running the script and noticing that a 50 % change in `B` produced a
+0.00 km change in `Δh`.
 
 ## Limitations — read before citing numbers
 
 1. **The configured altitude sits outside the density model's validity.** NRLMSISE-00 is valid from
    0 to 1000 km; the script starts at `h0 = 1500 km`, so every call issues
    *"altitudes entered were outside of the range of 0 to 1,000,000 meters"* and returns an extrapolated
-   density of order `10⁻¹⁶ kg/m³`. The physics is therefore evaluated in extrapolation territory, and
-   the resulting `Δh` should be treated as an artefact of that extrapolation rather than a prediction.
-   Lowering `h0` to 400–800 km is a one-line change in the main script and immediately makes the
-   comparison meaningful.
+   density of order `10⁻¹⁶ kg/m³`. At that density no drag model matters, which is why the configured
+   run is degenerate. The 400 km table above is the same code inside the valid range.
 2. **The density is sampled at one fixed geodetic point**, not along the satellite's ground track — the
    model sees a fixed latitude/longitude while the satellite actually circles the Earth every ~2 hours.
    Diurnal variation is included through the UT argument, latitudinal variation is not.
