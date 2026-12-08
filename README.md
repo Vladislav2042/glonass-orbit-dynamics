@@ -1,5 +1,7 @@
 # Orbital Decay of GLONASS Satellites
 
+**English** | [Русский](README.ru.md)
+
 Numerical propagation of three GLONASS satellite types over 30 days, comparing the altitude loss
 caused by atmospheric drag under two solar-activity scenarios.
 
